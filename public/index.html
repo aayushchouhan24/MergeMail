@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MergeMail · personalised bulk mail</title>
+    <meta name="description" content="Send one personalised HTML mail per CSV row through your own SMTP account.">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <div class="card">
+            <div class="card-header">
+                <h1 class="card-title">MergeMail</h1>
+                <p class="card-description">One HTML template + one CSV = one personalised mail per row. Every <code>{{column}}</code> in the template and subject is filled from that row.</p>
+                <p class="card-description" style="margin-top:8px"><a href="#" id="loadSample" style="color:inherit;text-decoration:underline">Load the sample template and CSV</a>, then Preview. Sending uses your own SMTP login; it is used for this send only and never stored.</p>
+            </div>
+
+            <form id="mailerForm" enctype="multipart/form-data">
+                <details class="form-group" open>
+                    <summary class="form-label" style="cursor:pointer">SMTP account</summary>
+                    <div class="form-group" style="margin-top:10px">
+                        <label class="form-label" for="smtpUser">Email</label>
+                        <input class="form-input" type="email" name="smtpUser" id="smtpUser" placeholder="you@gmail.com" autocomplete="username">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="smtpPass">App password</label>
+                        <input class="form-input" type="password" name="smtpPass" id="smtpPass" placeholder="Gmail: Google Account › Security › App passwords" autocomplete="current-password">
+                    </div>
+                    <div class="form-group" style="display:flex;gap:8px">
+                        <div style="flex:3"><label class="form-label" for="smtpHost">Host</label><input class="form-input" name="smtpHost" id="smtpHost" placeholder="smtp.gmail.com"></div>
+                        <div style="flex:1"><label class="form-label" for="smtpPort">Port</label><input class="form-input" name="smtpPort" id="smtpPort" placeholder="465" inputmode="numeric"></div>
+                    </div>
+                </details>
+
+                <div class="form-group">
+                    <label class="form-label" for="senderName">Sender Name</label>
+                    <input class="form-input" type="text" name="senderName" id="senderName" placeholder="e.g. Not Your College">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="subject">Email Subject</label>
+                    <input class="form-input" type="text" name="subject" id="subject" placeholder="e.g. Congratulations {{name}}!">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="useCsvSubject" name="useCsvSubject">
+                        <label for="useCsvSubject">Use 'subject' column from CSV instead</label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">HTML Template</label>
+                    <div class="file-input-wrapper">
+                        <span class="file-input-text" id="template-text">Click or drag template file</span>
+                        <input type="file" name="template" id="template" accept=".html,.htm,.txt">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">CSV Data (needs an <code>email</code> column)</label>
+                    <div class="file-input-wrapper">
+                        <span class="file-input-text" id="csv-text">Click or drag CSV file</span>
+                        <input type="file" name="csvData" id="csvData" accept=".csv">
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:8px">
+                    <button type="button" id="previewBtn" class="btn-secondary" style="flex:1;margin:0">Preview</button>
+                    <button type="submit" class="btn-primary" style="flex:2">Send mails</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="statusModal" class="modal-overlay">
+        <div class="modal-content">
+            <div id="modalSpinner" class="spinner"></div>
+            <h2 id="modalTitle" class="modal-title"></h2>
+            <div id="modalMessage" class="modal-message"></div>
+            <button id="modalCloseBtn" class="btn-secondary" onclick="modal.classList.remove('active')">Close</button>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('mailerForm');
+        const modal = document.getElementById('statusModal');
+        const spinner = document.getElementById('modalSpinner');
+        const title = document.getElementById('modalTitle');
+        const msg = document.getElementById('modalMessage');
+        let sample = null;
+
+        for (const [id, label] of [['template', 'template-text'], ['csvData', 'csv-text']]) {
+            document.getElementById(id).onchange = (e) => {
+                if (e.target.files[0]) { sample = null; document.getElementById(label).textContent = e.target.files[0].name; }
+            };
+        }
+        document.getElementById('loadSample').onclick = async (e) => {
+            e.preventDefault();
+            sample = { template: await (await fetch('sample-template.html')).text(), csv: await (await fetch('sample.csv')).text() };
+            document.getElementById('template-text').textContent = 'sample-template.html';
+            document.getElementById('csv-text').textContent = 'sample.csv (3 rows)';
+            form.subject.value ||= "Congratulations {{name}}! You're a Winner!";
+        };
+
+        const files = async () => {
+            const tf = form.template.files[0], cf = form.csvData.files[0];
+            return { template: tf ? await tf.text() : sample?.template, csv: cf ? await cf.text() : sample?.csv };
+        };
+        const parseCsv = (t) => {
+            const rows = []; let row = [], cell = '', q = false;
+            for (let i = 0; i < t.length; i++) {
+                const c = t[i];
+                if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+                else if (c === '"') q = true;
+                else if (c === ',') { row.push(cell); cell = ''; }
+                else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+                else cell += c;
+            }
+            if (cell || row.length) { row.push(cell); rows.push(row); }
+            const [head = [], ...body] = rows.filter((r) => r.some((x) => x.trim()));
+            return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] || '').trim()]))).filter((r) => r.email);
+        };
+        const fill = (s, rec) => Object.keys(rec).reduce((o, k) => o.replace(new RegExp(`{{\\s*${k.replace(/\W/g, '\\$&')}\\s*}}`, 'gi'), rec[k]), s);
+        const open = (t) => { modal.classList.add('active'); title.textContent = t; msg.innerHTML = ''; };
+
+        document.getElementById('previewBtn').onclick = async () => {
+            const { template, csv } = await files();
+            spinner.style.display = 'none';
+            if (!template || !csv) { open('Pick a template and a CSV'); msg.textContent = 'Or load the sample.'; return; }
+            const rows = parseCsv(csv), subj = form.subject.value || 'Hello {{name}}', from = form.senderName.value || 'MergeMail';
+            open(`${rows.length} mails (preview, nothing sent)`);
+            rows.forEach((r) => {
+                const box = document.createElement('div');
+                box.style.cssText = 'text-align:left;margin:10px 0;font-size:13px';
+                box.textContent = `To ${r.email} · From "${from}" · ${fill(form.useCsvSubject.checked && r.subject ? r.subject : subj, r)}`;
+                const f = document.createElement('iframe');
+                f.style.cssText = 'width:100%;height:260px;border:0;border-radius:10px;background:#111;margin-top:6px';
+                f.srcdoc = fill(template, r);
+                box.append(f);
+                msg.append(box);
+            });
+        };
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const { template, csv } = await files();
+            if (!template || !csv) { spinner.style.display = 'none'; open('Pick a template and a CSV'); return; }
+            const fd = new FormData(form);
+            fd.set('template', new File([template], 'template.html', { type: 'text/html' }));
+            fd.set('csvData', new File([csv], 'data.csv', { type: 'text/csv' }));
+            open('Sending…');
+            spinner.style.display = 'block';
+            msg.textContent = 'Keep this tab open.';
+            try {
+                const res = await fetch('send', { method: 'POST', body: fd });
+                const out = await res.json();
+                title.textContent = out.success ? 'Done' : 'Not sent';
+                msg.textContent = out.message + (out.failed?.length ? '\n\nFailed:\n' + out.failed.join('\n') : '');
+                msg.style.whiteSpace = 'pre-wrap';
+            } catch {
+                title.textContent = 'Connection error';
+                msg.textContent = 'Could not reach the server.';
+            }
+            spinner.style.display = 'none';
+        });
+    </script>
+</body>
+</html>

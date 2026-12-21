@@ -1,0 +1,19 @@
+{
+  "name": "mergemail",
+  "version": "1.0.0",
+  "description": "Send one personalised HTML mail per CSV row through your own SMTP account.",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node --watch app.js"
+  },
+  "author": "Aayush Chouhan",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "multer": "^2.2.0",
+    "nodemailer": "^9.0.3"
+  }
+}

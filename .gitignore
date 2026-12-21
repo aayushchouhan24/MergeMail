@@ -1,0 +1,6 @@
+node_modules
+.env*
+uploads
+*.csv
+!public/sample.csv
+.vercel
