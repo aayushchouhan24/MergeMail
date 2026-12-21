@@ -4,3 +4,6 @@ uploads
 *.csv
 !public/sample.csv
 .vercel
+
+.vercel
+.env*

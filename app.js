@@ -34,8 +34,8 @@ function parseCsv(text) {
 }
 const fill = (s, rec) => Object.keys(rec).reduce((o, k) => o.replace(new RegExp(`{{\\s*${k.replace(/\W/g, '\\$&')}\\s*}}`, 'gi'), rec[k]), s);
 
-app.post('/send', upload.fields([{ name: 'template', maxCount: 1 }, { name: 'csvData', maxCount: 1 }]), async (req, res) => {
-    const b = req.body;
+app.post(['/send', '/api/send'], upload.fields([{ name: 'template', maxCount: 1 }, { name: 'csvData', maxCount: 1 }]), async (req, res) => {
+    const b = req.body || {};
     const user = b.smtpUser || process.env.EMAIL_USER;
     const pass = b.smtpPass || process.env.EMAIL_APP_PASSWORD;
     if (!user || !pass) return res.status(400).json({ success: false, message: 'Add your SMTP email and app password.' });

@@ -151,7 +151,7 @@
             spinner.style.display = 'block';
             msg.textContent = 'Keep this tab open.';
             try {
-                const res = await fetch('send', { method: 'POST', body: fd });
+                const res = await fetch('api/send', { method: 'POST', body: fd });
                 const out = await res.json();
                 title.textContent = out.success ? 'Done' : 'Not sent';
                 msg.textContent = out.message + (out.failed?.length ? '\n\nFailed:\n' + out.failed.join('\n') : '');
